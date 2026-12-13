@@ -60,6 +60,37 @@
         <item>phone_direct</item>
     </string-array>
 
+    <string-array name="aa_driving_mode_entries">
+        <item>Auto (GPS Motion)</item>
+        <item>Always Parked</item>
+    </string-array>
+    <string-array name="aa_driving_mode_values">
+        <item>auto_gps</item>
+        <item>always_parked</item>
+    </string-array>
+
+    <string-array name="aa_night_mode_entries">
+        <item>Auto</item>
+        <item>Always Dark</item>
+        <item>Always Light</item>
+    </string-array>
+    <string-array name="aa_night_mode_values">
+        <item>auto</item>
+        <item>dark</item>
+        <item>light</item>
+    </string-array>
+
+    <string-array name="aa_vehicle_profile_entries">
+        <item>Hyundai IONIQ 5</item>
+        <item>Kia EV6</item>
+        <item>BMW i4</item>
+    </string-array>
+    <string-array name="aa_vehicle_profile_values">
+        <item>hyundai_ioniq_5</item>
+        <item>kia_ev6</item>
+        <item>bmw_i4</item>
+    </string-array>
+
     <!--
       USB role is CONFIRMED (see claude/roadmap.md): phone is the accessory,
       head unit is the host. This override exists for debugging only — do

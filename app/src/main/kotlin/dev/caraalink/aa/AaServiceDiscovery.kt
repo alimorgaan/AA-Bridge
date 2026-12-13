@@ -81,8 +81,66 @@ object AaServiceDiscovery {
     /** `DriverPosition` */
     const val DRIVER_POSITION_LEFT = 0
 
+    /**
+     * Supported OEM vehicle profiles for `ServiceDiscoveryResponse` (both legacy
+     * top-level fields 2..5, 7..10 and `headunit_info` field 17).
+     */
+    enum class VehicleIdentityPreset(
+        val key: String,
+        val make: String,
+        val model: String,
+        val year: String,
+        val vehicleId: String,
+        val headUnitMake: String,
+        val headUnitModel: String,
+        val headUnitSoftwareBuild: String,
+        val headUnitSoftwareVersion: String,
+        val displayName: String,
+    ) {
+        HYUNDAI_IONIQ_5(
+            key = "hyundai_ioniq_5",
+            make = "Hyundai",
+            model = "IONIQ 5",
+            year = "2026",
+            vehicleId = "hyundai-ioniq5-ccnc-2026",
+            headUnitMake = "Hyundai",
+            headUnitModel = "ccNC",
+            headUnitSoftwareBuild = "NE_E.EUR.ccNC.001.002.260101",
+            headUnitSoftwareVersion = "1.0",
+            displayName = "Hyundai IONIQ 5",
+        ),
+        KIA_EV6(
+            key = "kia_ev6",
+            make = "Kia",
+            model = "EV6",
+            year = "2026",
+            vehicleId = "kia-ev6-ccnc-2026",
+            headUnitMake = "Kia",
+            headUnitModel = "ccNC",
+            headUnitSoftwareBuild = "CV_E.EUR.ccNC.001.002.260101",
+            headUnitSoftwareVersion = "1.0",
+            displayName = "Kia EV6",
+        ),
+        BMW_I4(
+            key = "bmw_i4",
+            make = "BMW",
+            model = "i4",
+            year = "2026",
+            vehicleId = "bmw-i4-id85-2026",
+            headUnitMake = "BMW",
+            headUnitModel = "iDrive 8.5",
+            headUnitSoftwareBuild = "BMW.G26.ID85.260101",
+            headUnitSoftwareVersion = "1.0",
+            displayName = "BMW i4",
+        ),
+    }
+
     /** `SensorType` (sensorsource/message/SensorType.proto) */
     const val SENSOR_LOCATION = 1
+    const val SENSOR_COMPASS = 2
+    const val SENSOR_SPEED = 3
+    const val SENSOR_PARKING_BRAKE = 7
+    const val SENSOR_GEAR = 8
     const val SENSOR_NIGHT_MODE = 10
     const val SENSOR_DRIVING_STATUS_DATA = 13
 
@@ -116,7 +174,8 @@ object AaServiceDiscovery {
          */
         val widthMargin: Int = 0,
         val heightMargin: Int = 0,
-        val displayName: String = "AA Bridge",
+        val vehicleProfile: VehicleIdentityPreset = VehicleIdentityPreset.HYUNDAI_IONIQ_5,
+        val displayName: String = vehicleProfile.displayName,
         val driverPosition: Int = DRIVER_POSITION_LEFT,
         /** Declare only the required system sink, so AA plays media and guidance on the phone itself. */
         val phoneMediaAudio: Boolean = false,
@@ -230,6 +289,7 @@ object AaServiceDiscovery {
             touchWidth = (resolution.width - widthMargin).coerceAtLeast(1),
             touchHeight = (resolution.height - heightMargin).coerceAtLeast(1),
             widthMargin = widthMargin, heightMargin = heightMargin,
+            vehicleProfile = AppSettings.vehicleProfile(context),
             phoneMediaAudio = AppSettings.aaAudioRoute(context) == AppSettings.AaAudioRoute.PHONE_DIRECT,
         )
     }
@@ -353,29 +413,31 @@ object AaServiceDiscovery {
             .message(1, ping) // ping_configuration
             .build()
 
+        val vehicle = config.vehicleProfile
         val headUnitInfo = AaProtobuf.Writer()
-            .string(1, "AA Bridge")   // make
-            .string(2, "Universal")   // model
-            .string(3, "2026")        // year
-            .string(4, "caraalink")   // vehicle_id
-            .string(5, "AA Bridge")   // head_unit_make
-            .string(6, "AA Bridge")   // head_unit_model
-            .string(7, "1")           // head_unit_software_build
-            .string(8, "0.1.0")       // head_unit_software_version
+            .string(1, vehicle.make)                      // make
+            .string(2, vehicle.model)                     // model
+            .string(3, vehicle.year)                      // year
+            .string(4, vehicle.vehicleId)                 // vehicle_id
+            .string(5, vehicle.headUnitMake)              // head_unit_make
+            .string(6, vehicle.headUnitModel)             // head_unit_model
+            .string(7, vehicle.headUnitSoftwareBuild)     // head_unit_software_build
+            .string(8, vehicle.headUnitSoftwareVersion)   // head_unit_software_version
             .build()
 
         // SensorSourceService.sensors (field 1, repeated Sensor{sensor_type=1
-        // required}). openauto's SensorService::fillFeatures() advertises
-        // exactly these three (driving status, location, night mode); matched
-        // byte-for-byte rather than left empty, since it's cheap and this is a
-        // known-good reference.
+        // required}). Strict policy: advertise ONLY driving status, parking brake,
+        // gear, and night mode. Never advertise SENSOR_LOCATION, SENSOR_SPEED, or
+        // SENSOR_COMPASS so Android Auto keeps reading GPS directly from the phone
+        // for Google Maps / Waze.
         val sensorService = AaProtobuf.Writer()
             .int(1, CHANNEL_SENSOR)
             .message(
                 2,
                 AaProtobuf.Writer()
                     .message(1, AaProtobuf.Writer().int(1, SENSOR_DRIVING_STATUS_DATA).build())
-                    .message(1, AaProtobuf.Writer().int(1, SENSOR_LOCATION).build())
+                    .message(1, AaProtobuf.Writer().int(1, SENSOR_PARKING_BRAKE).build())
+                    .message(1, AaProtobuf.Writer().int(1, SENSOR_GEAR).build())
                     .message(1, AaProtobuf.Writer().int(1, SENSOR_NIGHT_MODE).build())
                     .build(),
             )
@@ -437,11 +499,19 @@ object AaServiceDiscovery {
             .message(1, microphoneService)
         emptyServiceExtra.forEach { builder.message(1, it) }
         return builder.message(1, vendorService)
-            .int(6, config.driverPosition)           // driver_position
-            .string(14, config.displayName)          // display_name
-            .bool(15, false)                         // probe_for_support
-            .message(16, connectionConfig)           // connection_configuration
-            .message(17, headUnitInfo)               // headunit_info
+            .string(2, vehicle.make)                      // make (legacy top-level)
+            .string(3, vehicle.model)                     // model
+            .string(4, vehicle.year)                      // year
+            .string(5, vehicle.vehicleId)                 // vehicle_id
+            .int(6, config.driverPosition)                // driver_position
+            .string(7, vehicle.headUnitMake)              // head_unit_make
+            .string(8, vehicle.headUnitModel)             // head_unit_model
+            .string(9, vehicle.headUnitSoftwareBuild)     // head_unit_software_build
+            .string(10, vehicle.headUnitSoftwareVersion)  // head_unit_software_version
+            .string(14, config.displayName)               // display_name
+            .bool(15, false)                              // probe_for_support
+            .message(16, connectionConfig)                // connection_configuration
+            .message(17, headUnitInfo)                    // headunit_info
             .build()
     }
 
@@ -449,6 +519,6 @@ object AaServiceDiscovery {
     fun describe(config: Config = Config()): String =
         "video=${config.resolution.width}x${config.resolution.height}" +
             "@${if (config.frameRate == FPS_60) 60 else 30}fps h264bp density=${config.density}, " +
-            "touch=${config.touchWidth}x${config.touchHeight}, name='${config.displayName}', " +
-            "audio=${if (config.phoneMediaAudio) "phone" else "aa-media"}"
+            "touch=${config.touchWidth}x${config.touchHeight}, vehicle='${config.vehicleProfile.make} ${config.vehicleProfile.model}', " +
+            "name='${config.displayName}', audio=${if (config.phoneMediaAudio) "phone" else "aa-media"}"
 }

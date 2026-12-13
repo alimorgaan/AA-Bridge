@@ -103,6 +103,11 @@
     <string name="tile_link">Link</string>
     <string name="link_wireless_short">Wireless</string>
     <string name="link_cable_short">Cable</string>
+    <string name="driving_mode_auto_gps">Auto (GPS)</string>
+    <string name="driving_mode_always_parked">Always Parked</string>
+    <string name="driving_state_badge">Current state: %1$s</string>
+    <string name="driving_state_parked" translatable="false">PARKED</string>
+    <string name="driving_state_driving" translatable="false">DRIVING</string>
 
     <!-- Support ask: Arabic on every phone, so these have no translations. -->
     <string name="support_if_helped" translatable="false">لو الابلكيشن ساعدك واستفدت بيه</string>

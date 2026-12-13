@@ -98,4 +98,7 @@
     <string name="tile_link">الاتصال</string>
     <string name="link_wireless_short">لاسلكي</string>
     <string name="link_cable_short">كابل</string>
+    <string name="driving_mode_auto_gps">تلقائي (GPS)</string>
+    <string name="driving_mode_always_parked">متوقف دائمًا</string>
+    <string name="driving_state_badge">الحالة الحالية: %1$s</string>
 </resources>

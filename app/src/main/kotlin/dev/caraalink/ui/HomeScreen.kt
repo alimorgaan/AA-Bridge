@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,9 +18,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -38,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -51,6 +55,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import dev.caraalink.R
 import dev.caraalink.aa.AndroidAutoServer
+import dev.caraalink.aa.DrivingMode
+import dev.caraalink.aa.DrivingState
+import dev.caraalink.aa.DrivingStatusHolder
 import dev.caraalink.connection.CarLink
 import dev.caraalink.connection.ConnectionSnapshot
 import dev.caraalink.connection.ConnectionStateHolder
@@ -198,6 +205,8 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
             if (state == HomeState.NOT_FOUND) {
                 connection.suggestion?.let { found -> Spacer(Modifier.height(18.dp)); SuggestionTile(found.name) { startWireless(context, found.address, found.name) } }
             }
+            Spacer(Modifier.height(20.dp))
+            DrivingModeCard()
             Spacer(Modifier.height(24.dp))
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -281,5 +290,133 @@ private fun SuggestionTile(name: String, onClick: () -> Unit) {
         Icon(painterResource(R.drawable.ic_car), contentDescription = null, tint = Dash.Teal)
         Spacer(Modifier.width(12.dp))
         Text(stringResource(R.string.home_found_nearby, name), color = Dash.Text, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@Composable
+private fun rememberDrivingMode(): Pair<DrivingMode, (DrivingMode) -> Unit> {
+    val context = LocalContext.current
+    var mode by remember { mutableStateOf(AppSettings.drivingMode(context)) }
+    DisposableEffect(context) {
+        val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "aa_driving_mode") {
+                mode = AppSettings.drivingMode(context)
+            }
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    return mode to { selected ->
+        mode = selected
+        AppSettings.setDrivingMode(context, selected)
+    }
+}
+
+@Composable
+private fun rememberDrivingState(): DrivingState {
+    var state by remember { mutableStateOf(DrivingStatusHolder.currentState) }
+    DisposableEffect(Unit) {
+        val main = Handler(Looper.getMainLooper())
+        val listener: (DrivingState) -> Unit = { updated -> main.post { state = updated } }
+        DrivingStatusHolder.addStateListener(listener)
+        onDispose { DrivingStatusHolder.removeStateListener(listener) }
+    }
+    return state
+}
+
+/**
+ * Prominent two-option segmented control for switching between GPS-driven
+ * driving state and Always Parked, plus a live status badge underneath.
+ */
+@Composable
+private fun DrivingModeCard() {
+    val (mode, setMode) = rememberDrivingMode()
+    val liveState = rememberDrivingState()
+    val effectiveState = if (mode == DrivingMode.ALWAYS_PARKED) DrivingState.PARKED else liveState
+    val stateLabel = stringResource(
+        if (effectiveState == DrivingState.PARKED) R.string.driving_state_parked else R.string.driving_state_driving,
+    )
+    val badgeColor = if (effectiveState == DrivingState.PARKED) Dash.Teal else Dash.Amber
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(Dash.Tile)
+                .border(1.dp, Dash.TileBorder, RoundedCornerShape(16.dp))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            DrivingModeOption(
+                label = stringResource(R.string.driving_mode_auto_gps),
+                selected = mode == DrivingMode.AUTO_GPS,
+                onClick = { setMode(DrivingMode.AUTO_GPS) },
+                modifier = Modifier.weight(1f),
+            )
+            DrivingModeOption(
+                label = stringResource(R.string.driving_mode_always_parked),
+                selected = mode == DrivingMode.ALWAYS_PARKED,
+                onClick = { setMode(DrivingMode.ALWAYS_PARKED) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(badgeColor.copy(alpha = 0.12f))
+                .border(1.dp, badgeColor.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(badgeColor),
+            )
+            Text(
+                text = stringResource(R.string.driving_state_badge, stateLabel),
+                color = badgeColor,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DrivingModeOption(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(if (selected) Dash.Teal.copy(alpha = 0.16f) else Color.Transparent)
+            .then(
+                if (selected) Modifier.border(1.dp, Dash.Teal.copy(alpha = 0.7f), shape) else Modifier,
+            )
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp, horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = if (selected) Dash.Teal else Dash.Muted,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+        )
     }
 }
