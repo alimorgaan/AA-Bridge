@@ -81,14 +81,64 @@
     </string-array>
 
     <string-array name="aa_vehicle_profile_entries">
+        <item>None (Generic AA Bridge)</item>
         <item>Hyundai IONIQ 5</item>
         <item>Kia EV6</item>
         <item>BMW i4</item>
+        <item>Arcfox T1</item>
+        <item>Geely Emgrand</item>
+        <item>Geely Coolray</item>
+        <item>Geely GX3 Pro</item>
+        <item>Geely Atlas Pro</item>
+        <item>Geely Okavango</item>
+        <item>Geely Starray</item>
+        <item>Geely Monjaro</item>
+        <item>Changan Alsvin</item>
+        <item>Changan CS35 Plus</item>
+        <item>Changan CS55 Plus</item>
+        <item>Jetour X70</item>
+        <item>Jetour X70 Plus</item>
+        <item>Jetour X90 Plus</item>
+        <item>Jetour Dashing</item>
+        <item>BAIC U5 Plus</item>
+        <item>BAIC X35</item>
+        <item>BAIC X55</item>
+        <item>BAIC BJ30</item>
+        <item>Kaiyi X3 Pro</item>
+        <item>Bestune T77</item>
+        <item>Bestune B70</item>
+        <item>Dongfeng Shine</item>
+        <item>Dongfeng Huge</item>
     </string-array>
     <string-array name="aa_vehicle_profile_values">
+        <item>none</item>
         <item>hyundai_ioniq_5</item>
         <item>kia_ev6</item>
         <item>bmw_i4</item>
+        <item>arcfox_t1</item>
+        <item>geely_emgrand</item>
+        <item>geely_coolray</item>
+        <item>geely_gx3_pro</item>
+        <item>geely_atlas_pro</item>
+        <item>geely_okavango</item>
+        <item>geely_starray</item>
+        <item>geely_monjaro</item>
+        <item>changan_alsvin</item>
+        <item>changan_cs35_plus</item>
+        <item>changan_cs55_plus</item>
+        <item>jetour_x70</item>
+        <item>jetour_x70_plus</item>
+        <item>jetour_x90_plus</item>
+        <item>jetour_dashing</item>
+        <item>baic_u5_plus</item>
+        <item>baic_x35</item>
+        <item>baic_x55</item>
+        <item>baic_bj30</item>
+        <item>kaiyi_x3_pro</item>
+        <item>bestune_t77</item>
+        <item>bestune_b70</item>
+        <item>dongfeng_shine</item>
+        <item>dongfeng_huge</item>
     </string-array>
 
     <!--

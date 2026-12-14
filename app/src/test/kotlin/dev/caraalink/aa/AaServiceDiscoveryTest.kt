@@ -119,8 +119,8 @@ class AaServiceDiscoveryTest {
     }
 
     @Test
-    fun `alternative vehicle identity presets populate Kia EV6 and BMW i4`() {
-        for (preset in listOf(VehicleIdentityPreset.KIA_EV6, VehicleIdentityPreset.BMW_I4)) {
+    fun `alternative vehicle identity presets populate all non-default profiles`() {
+        for (preset in VehicleIdentityPreset.values().filter { it != VehicleIdentityPreset.HYUNDAI_IONIQ_5 }) {
             val fields = AaProtobuf.parse(AaServiceDiscovery.build(AaServiceDiscovery.Config(vehicleProfile = preset)))
             val headUnitInfo = AaProtobuf.parse(fields.first { it.number == 17 }.bytes!!)
 
