@@ -1,5 +1,8 @@
 package dev.caraalink.settings
 
+import dev.caraalink.aa.AaServiceDiscovery.VehicleIdentityPreset
+import dev.caraalink.aa.DrivingMode
+import dev.caraalink.aa.NightModeSetting
 import dev.caraalink.wireless.RememberedCar
 import android.content.Context
 import androidx.preference.PreferenceManager
@@ -184,6 +187,34 @@ object AppSettings {
             "bt_preferred" -> AaAudioRoute.BT_PREFERRED
             else -> AaAudioRoute.PHONE_DIRECT
         }
+
+    fun drivingMode(context: Context): DrivingMode =
+        when (prefs(context).getString("aa_driving_mode", "auto_gps")) {
+            "always_parked" -> DrivingMode.ALWAYS_PARKED
+            else -> DrivingMode.AUTO_GPS
+        }
+
+    fun setDrivingMode(context: Context, mode: DrivingMode) {
+        val value = when (mode) {
+            DrivingMode.ALWAYS_PARKED -> "always_parked"
+            DrivingMode.AUTO_GPS -> "auto_gps"
+        }
+        prefs(context).edit().putString("aa_driving_mode", value).apply()
+        dev.caraalink.aa.DrivingStatusHolder.notifyModeChanged(mode)
+    }
+
+    fun nightMode(context: Context): NightModeSetting =
+        when (prefs(context).getString("aa_night_mode", "auto")) {
+            "dark" -> NightModeSetting.ALWAYS_DARK
+            "light" -> NightModeSetting.ALWAYS_LIGHT
+            else -> NightModeSetting.AUTO
+        }
+
+    fun vehicleProfile(context: Context): VehicleIdentityPreset {
+        val key = prefs(context).getString("aa_vehicle_profile", VehicleIdentityPreset.HYUNDAI_IONIQ_5.key)
+        return VehicleIdentityPreset.values().firstOrNull { it.key == key }
+            ?: VehicleIdentityPreset.HYUNDAI_IONIQ_5
+    }
 
     fun updateAutoCheck(context: Context): Boolean =
         prefs(context).getBoolean("update_auto_check", true)

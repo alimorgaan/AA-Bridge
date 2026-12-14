@@ -81,8 +81,259 @@ object AaServiceDiscovery {
     /** `DriverPosition` */
     const val DRIVER_POSITION_LEFT = 0
 
+    /**
+     * Supported OEM vehicle profiles for `ServiceDiscoveryResponse` (both legacy
+     * top-level fields 2..5, 7..10 and `headunit_info` field 17).
+     */
+    enum class VehicleIdentityPreset(
+        val key: String,
+        val make: String,
+        val model: String,
+        val year: String = "2026",
+        val vehicleId: String,
+        val headUnitMake: String = make,
+        val headUnitModel: String,
+        val headUnitSoftwareBuild: String,
+        val headUnitSoftwareVersion: String = "1.0",
+        val displayName: String = "$make $model",
+    ) {
+        NONE(
+            key = "none",
+            make = "AA Bridge",
+            model = "Universal",
+            vehicleId = "caraalink",
+            headUnitModel = "AA Bridge",
+            headUnitSoftwareBuild = "1",
+            headUnitSoftwareVersion = "0.1.0",
+            displayName = "AA Bridge",
+        ),
+        HYUNDAI_IONIQ_5(
+            key = "hyundai_ioniq_5",
+            make = "Hyundai",
+            model = "IONIQ 5",
+            vehicleId = "hyundai-ioniq5-ccnc-2026",
+            headUnitModel = "ccNC",
+            headUnitSoftwareBuild = "NE_E.EUR.ccNC.001.002.260101",
+        ),
+        KIA_EV6(
+            key = "kia_ev6",
+            make = "Kia",
+            model = "EV6",
+            vehicleId = "kia-ev6-ccnc-2026",
+            headUnitModel = "ccNC",
+            headUnitSoftwareBuild = "CV_E.EUR.ccNC.001.002.260101",
+        ),
+        BMW_I4(
+            key = "bmw_i4",
+            make = "BMW",
+            model = "i4",
+            vehicleId = "bmw-i4-id85-2026",
+            headUnitModel = "iDrive 8.5",
+            headUnitSoftwareBuild = "BMW.G26.ID85.260101",
+        ),
+        ARCFOX_T1(
+            key = "arcfox_t1",
+            make = "Arcfox",
+            model = "T1",
+            year = "2027",
+            vehicleId = "arcfox-t1-2027",
+            headUnitModel = "ARCFOX OS",
+            headUnitSoftwareBuild = "ARCFOX.T1.260101",
+        ),
+
+        // Official-dealer cars in Egypt shipping with CarbitLink / EasyConnection only (no native Android Auto)
+        GEELY_EMGRAND(
+            key = "geely_emgrand",
+            make = "Geely",
+            model = "Emgrand",
+            vehicleId = "geely-emgrand-2026",
+            headUnitModel = "GKUI / CarbitLink",
+            headUnitSoftwareBuild = "GEELY.EMGRAND.260101",
+        ),
+        GEELY_COOLRAY(
+            key = "geely_coolray",
+            make = "Geely",
+            model = "Coolray",
+            vehicleId = "geely-coolray-2026",
+            headUnitModel = "GKUI / CarbitLink",
+            headUnitSoftwareBuild = "GEELY.COOLRAY.260101",
+        ),
+        GEELY_GX3_PRO(
+            key = "geely_gx3_pro",
+            make = "Geely",
+            model = "GX3 Pro",
+            vehicleId = "geely-gx3pro-2026",
+            headUnitModel = "CarbitLink",
+            headUnitSoftwareBuild = "GEELY.GX3PRO.260101",
+        ),
+        GEELY_ATLAS_PRO(
+            key = "geely_atlas_pro",
+            make = "Geely",
+            model = "Atlas Pro",
+            vehicleId = "geely-atlaspro-2026",
+            headUnitModel = "GKUI / CarbitLink",
+            headUnitSoftwareBuild = "GEELY.ATLASPRO.260101",
+        ),
+        GEELY_OKAVANGO(
+            key = "geely_okavango",
+            make = "Geely",
+            model = "Okavango",
+            vehicleId = "geely-okavango-2026",
+            headUnitModel = "GKUI / CarbitLink",
+            headUnitSoftwareBuild = "GEELY.OKAVANGO.260101",
+        ),
+        GEELY_STARRAY(
+            key = "geely_starray",
+            make = "Geely",
+            model = "Starray",
+            vehicleId = "geely-starray-2026",
+            headUnitModel = "Galaxy OS / CarbitLink",
+            headUnitSoftwareBuild = "GEELY.STARRAY.260101",
+        ),
+        GEELY_MONJARO(
+            key = "geely_monjaro",
+            make = "Geely",
+            model = "Monjaro",
+            vehicleId = "geely-monjaro-2026",
+            headUnitModel = "Galaxy OS / CarbitLink",
+            headUnitSoftwareBuild = "GEELY.MONJARO.260101",
+        ),
+        CHANGAN_ALSVIN(
+            key = "changan_alsvin",
+            make = "Changan",
+            model = "Alsvin",
+            vehicleId = "changan-alsvin-2026",
+            headUnitModel = "inCall / CarbitLink",
+            headUnitSoftwareBuild = "CHANGAN.ALSVIN.260101",
+        ),
+        CHANGAN_CS35_PLUS(
+            key = "changan_cs35_plus",
+            make = "Changan",
+            model = "CS35 Plus",
+            vehicleId = "changan-cs35plus-2026",
+            headUnitModel = "inCall / CarbitLink",
+            headUnitSoftwareBuild = "CHANGAN.CS35P.260101",
+        ),
+        CHANGAN_CS55_PLUS(
+            key = "changan_cs55_plus",
+            make = "Changan",
+            model = "CS55 Plus",
+            vehicleId = "changan-cs55plus-2026",
+            headUnitModel = "inCall / CarbitLink",
+            headUnitSoftwareBuild = "CHANGAN.CS55P.260101",
+        ),
+        JETOUR_X70(
+            key = "jetour_x70",
+            make = "Jetour",
+            model = "X70",
+            vehicleId = "jetour-x70-2026",
+            headUnitModel = "CarbitLink",
+            headUnitSoftwareBuild = "JETOUR.X70.260101",
+        ),
+        JETOUR_X70_PLUS(
+            key = "jetour_x70_plus",
+            make = "Jetour",
+            model = "X70 Plus",
+            vehicleId = "jetour-x70plus-2026",
+            headUnitModel = "CarbitLink",
+            headUnitSoftwareBuild = "JETOUR.X70P.260101",
+        ),
+        JETOUR_X90_PLUS(
+            key = "jetour_x90_plus",
+            make = "Jetour",
+            model = "X90 Plus",
+            vehicleId = "jetour-x90plus-2026",
+            headUnitModel = "CarbitLink",
+            headUnitSoftwareBuild = "JETOUR.X90P.260101",
+        ),
+        JETOUR_DASHING(
+            key = "jetour_dashing",
+            make = "Jetour",
+            model = "Dashing",
+            vehicleId = "jetour-dashing-2026",
+            headUnitModel = "CarbitLink",
+            headUnitSoftwareBuild = "JETOUR.DASHING.260101",
+        ),
+        BAIC_U5_PLUS(
+            key = "baic_u5_plus",
+            make = "BAIC",
+            model = "U5 Plus",
+            vehicleId = "baic-u5plus-2026",
+            headUnitModel = "CarbitLink",
+            headUnitSoftwareBuild = "BAIC.U5P.260101",
+        ),
+        BAIC_X35(
+            key = "baic_x35",
+            make = "BAIC",
+            model = "X35",
+            vehicleId = "baic-x35-2026",
+            headUnitModel = "CarbitLink",
+            headUnitSoftwareBuild = "BAIC.X35.260101",
+        ),
+        BAIC_X55(
+            key = "baic_x55",
+            make = "BAIC",
+            model = "X55",
+            vehicleId = "baic-x55-2026",
+            headUnitModel = "CarbitLink",
+            headUnitSoftwareBuild = "BAIC.X55.260101",
+        ),
+        BAIC_BJ30(
+            key = "baic_bj30",
+            make = "BAIC",
+            model = "BJ30",
+            vehicleId = "baic-bj30-2026",
+            headUnitModel = "CarbitLink",
+            headUnitSoftwareBuild = "BAIC.BJ30.260101",
+        ),
+        KAIYI_X3_PRO(
+            key = "kaiyi_x3_pro",
+            make = "Kaiyi",
+            model = "X3 Pro",
+            vehicleId = "kaiyi-x3pro-2026",
+            headUnitModel = "CarbitLink",
+            headUnitSoftwareBuild = "KAIYI.X3P.260101",
+        ),
+        BESTUNE_T77(
+            key = "bestune_t77",
+            make = "Bestune",
+            model = "T77",
+            vehicleId = "bestune-t77-2026",
+            headUnitModel = "D-Life / CarbitLink",
+            headUnitSoftwareBuild = "BESTUNE.T77.260101",
+        ),
+        BESTUNE_B70(
+            key = "bestune_b70",
+            make = "Bestune",
+            model = "B70",
+            vehicleId = "bestune-b70-2026",
+            headUnitModel = "D-Life / CarbitLink",
+            headUnitSoftwareBuild = "BESTUNE.B70.260101",
+        ),
+        DONGFENG_SHINE(
+            key = "dongfeng_shine",
+            make = "Dongfeng",
+            model = "Shine",
+            vehicleId = "dongfeng-shine-2026",
+            headUnitModel = "WindLink / CarbitLink",
+            headUnitSoftwareBuild = "DONGFENG.SHINE.260101",
+        ),
+        DONGFENG_HUGE(
+            key = "dongfeng_huge",
+            make = "Dongfeng",
+            model = "Huge",
+            vehicleId = "dongfeng-huge-2026",
+            headUnitModel = "WindLink / CarbitLink",
+            headUnitSoftwareBuild = "DONGFENG.HUGE.260101",
+        ),
+    }
+
     /** `SensorType` (sensorsource/message/SensorType.proto) */
     const val SENSOR_LOCATION = 1
+    const val SENSOR_COMPASS = 2
+    const val SENSOR_SPEED = 3
+    const val SENSOR_PARKING_BRAKE = 7
+    const val SENSOR_GEAR = 8
     const val SENSOR_NIGHT_MODE = 10
     const val SENSOR_DRIVING_STATUS_DATA = 13
 
@@ -116,7 +367,8 @@ object AaServiceDiscovery {
          */
         val widthMargin: Int = 0,
         val heightMargin: Int = 0,
-        val displayName: String = "AA Bridge",
+        val vehicleProfile: VehicleIdentityPreset = VehicleIdentityPreset.HYUNDAI_IONIQ_5,
+        val displayName: String = vehicleProfile.displayName,
         val driverPosition: Int = DRIVER_POSITION_LEFT,
         /** Declare only the required system sink, so AA plays media and guidance on the phone itself. */
         val phoneMediaAudio: Boolean = false,
@@ -230,6 +482,7 @@ object AaServiceDiscovery {
             touchWidth = (resolution.width - widthMargin).coerceAtLeast(1),
             touchHeight = (resolution.height - heightMargin).coerceAtLeast(1),
             widthMargin = widthMargin, heightMargin = heightMargin,
+            vehicleProfile = AppSettings.vehicleProfile(context),
             phoneMediaAudio = AppSettings.aaAudioRoute(context) == AppSettings.AaAudioRoute.PHONE_DIRECT,
         )
     }
@@ -353,29 +606,31 @@ object AaServiceDiscovery {
             .message(1, ping) // ping_configuration
             .build()
 
+        val vehicle = config.vehicleProfile
         val headUnitInfo = AaProtobuf.Writer()
-            .string(1, "AA Bridge")   // make
-            .string(2, "Universal")   // model
-            .string(3, "2026")        // year
-            .string(4, "caraalink")   // vehicle_id
-            .string(5, "AA Bridge")   // head_unit_make
-            .string(6, "AA Bridge")   // head_unit_model
-            .string(7, "1")           // head_unit_software_build
-            .string(8, "0.1.0")       // head_unit_software_version
+            .string(1, vehicle.make)                      // make
+            .string(2, vehicle.model)                     // model
+            .string(3, vehicle.year)                      // year
+            .string(4, vehicle.vehicleId)                 // vehicle_id
+            .string(5, vehicle.headUnitMake)              // head_unit_make
+            .string(6, vehicle.headUnitModel)             // head_unit_model
+            .string(7, vehicle.headUnitSoftwareBuild)     // head_unit_software_build
+            .string(8, vehicle.headUnitSoftwareVersion)   // head_unit_software_version
             .build()
 
         // SensorSourceService.sensors (field 1, repeated Sensor{sensor_type=1
-        // required}). openauto's SensorService::fillFeatures() advertises
-        // exactly these three (driving status, location, night mode); matched
-        // byte-for-byte rather than left empty, since it's cheap and this is a
-        // known-good reference.
+        // required}). Strict policy: advertise ONLY driving status, parking brake,
+        // gear, and night mode. Never advertise SENSOR_LOCATION, SENSOR_SPEED, or
+        // SENSOR_COMPASS so Android Auto keeps reading GPS directly from the phone
+        // for Google Maps / Waze.
         val sensorService = AaProtobuf.Writer()
             .int(1, CHANNEL_SENSOR)
             .message(
                 2,
                 AaProtobuf.Writer()
                     .message(1, AaProtobuf.Writer().int(1, SENSOR_DRIVING_STATUS_DATA).build())
-                    .message(1, AaProtobuf.Writer().int(1, SENSOR_LOCATION).build())
+                    .message(1, AaProtobuf.Writer().int(1, SENSOR_PARKING_BRAKE).build())
+                    .message(1, AaProtobuf.Writer().int(1, SENSOR_GEAR).build())
                     .message(1, AaProtobuf.Writer().int(1, SENSOR_NIGHT_MODE).build())
                     .build(),
             )
@@ -437,11 +692,19 @@ object AaServiceDiscovery {
             .message(1, microphoneService)
         emptyServiceExtra.forEach { builder.message(1, it) }
         return builder.message(1, vendorService)
-            .int(6, config.driverPosition)           // driver_position
-            .string(14, config.displayName)          // display_name
-            .bool(15, false)                         // probe_for_support
-            .message(16, connectionConfig)           // connection_configuration
-            .message(17, headUnitInfo)               // headunit_info
+            .string(2, vehicle.make)                      // make (legacy top-level)
+            .string(3, vehicle.model)                     // model
+            .string(4, vehicle.year)                      // year
+            .string(5, vehicle.vehicleId)                 // vehicle_id
+            .int(6, config.driverPosition)                // driver_position
+            .string(7, vehicle.headUnitMake)              // head_unit_make
+            .string(8, vehicle.headUnitModel)             // head_unit_model
+            .string(9, vehicle.headUnitSoftwareBuild)     // head_unit_software_build
+            .string(10, vehicle.headUnitSoftwareVersion)  // head_unit_software_version
+            .string(14, config.displayName)               // display_name
+            .bool(15, false)                              // probe_for_support
+            .message(16, connectionConfig)                // connection_configuration
+            .message(17, headUnitInfo)                    // headunit_info
             .build()
     }
 
@@ -449,6 +712,6 @@ object AaServiceDiscovery {
     fun describe(config: Config = Config()): String =
         "video=${config.resolution.width}x${config.resolution.height}" +
             "@${if (config.frameRate == FPS_60) 60 else 30}fps h264bp density=${config.density}, " +
-            "touch=${config.touchWidth}x${config.touchHeight}, name='${config.displayName}', " +
-            "audio=${if (config.phoneMediaAudio) "phone" else "aa-media"}"
+            "touch=${config.touchWidth}x${config.touchHeight}, vehicle='${config.vehicleProfile.make} ${config.vehicleProfile.model}', " +
+            "name='${config.displayName}', audio=${if (config.phoneMediaAudio) "phone" else "aa-media"}"
 }

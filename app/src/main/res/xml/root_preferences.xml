@@ -90,6 +90,27 @@
             android:title="Auto-crop to car screen shape"
             android:summary="Computes the AA video crop automatically from this car's real screen size, instead of a plain letterbox. Turn off if the picture looks worse than Fit/Fill alone."
             android:defaultValue="true" />
+        <ListPreference
+            android:key="aa_driving_mode"
+            android:title="Driving state mode"
+            android:summary="Automatically switch between Parked and Driving using phone GPS motion, or stay Always Parked"
+            android:entries="@array/aa_driving_mode_entries"
+            android:entryValues="@array/aa_driving_mode_values"
+            android:defaultValue="auto_gps" />
+        <ListPreference
+            android:key="aa_night_mode"
+            android:title="Night mode"
+            android:summary="Auto uses local sunrise/sunset (with system dark mode fallback)"
+            android:entries="@array/aa_night_mode_entries"
+            android:entryValues="@array/aa_night_mode_values"
+            android:defaultValue="auto" />
+        <ListPreference
+            android:key="aa_vehicle_profile"
+            android:title="Vehicle profile"
+            android:summary="OEM vehicle identity advertised to Android Auto"
+            android:entries="@array/aa_vehicle_profile_entries"
+            android:entryValues="@array/aa_vehicle_profile_values"
+            android:defaultValue="hyundai_ioniq_5" />
     </PreferenceCategory>
 
     <PreferenceCategory android:title="Connection">

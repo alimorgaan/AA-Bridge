@@ -66,7 +66,6 @@ class AaSessionProbe(
     companion object {
         private const val TAG = "AaSessionProbe"
         private const val SHUTDOWN_ACK_TIMEOUT_MS = 1_000L
-        private const val SENSOR_NIGHT_MODE = 10L
 
         @Volatile
         var active: AaSessionProbe? = null
@@ -167,6 +166,12 @@ class AaSessionProbe(
     @Volatile
     private var activeChannel: AaTlsChannel? = null
 
+    @Volatile
+    private var activeSensorChannel: SensorChannel? = null
+
+    @Volatile
+    private var activeLocationSource: AndroidLocationMotionSource? = null
+
     // Set by stop() before `running` clears, so the read loop keeps going until the phone answers the ShutdownRequest.
     @Volatile
     private var draining = false
@@ -224,6 +229,9 @@ class AaSessionProbe(
     // video decode, so a video backlog delayed audio right along with it.
     // A separate thread means one falling behind can't stall the other.
     private val audioExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "AaSessionProbe-audio").apply { isDaemon = true } }
+
+    // Offloads GPS-triggered SensorChannel emissions off the main/location thread.
+    private val sensorExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "AaSessionProbe-sensor").apply { isDaemon = true } }
 
     /**
      * Sends one touch event on the INPUT_SOURCE channel: `InputReport{
@@ -313,6 +321,8 @@ class AaSessionProbe(
         }
         logger.log("=== session probe stopped")
         if (active === this) active = null
+        activeSensorChannel?.stop()
+        activeLocationSource?.stop()
         // Confirmed from mrmees/open-android-auto's own protocol docs
         // (docs/interactions/05-session-maintenance-teardown.md, GPL-3.0,
         // facts only): a session end is supposed to be announced with
@@ -351,6 +361,7 @@ class AaSessionProbe(
             touchExecutor.shutdownNow()
             mediaExecutor.shutdownNow()
             audioExecutor.shutdownNow()
+            sensorExecutor.shutdownNow()
         }, "AaSessionProbe-stop").apply { isDaemon = true }.start()
     }
 
@@ -408,6 +419,7 @@ class AaSessionProbe(
 
     /** @return true if a full session ran (handshake + observation) rather than failing. */
     private fun attemptOnce(): Boolean {
+        var modeListener: ((DrivingMode) -> Unit)? = null
         return try {
             val identity = AaIdentity.load(context)
             val s = Socket().apply {
@@ -511,23 +523,94 @@ class AaSessionProbe(
             // at all; the cap still protects the pre-streaming phase from
             // hanging indefinitely on a wedged handshake.
             var lastPingSentAt = System.currentTimeMillis()
-            var nightSensorStarted = false
-            var nightSent: Boolean? = null
-            fun sendNightIfChanged() {
-                val night = NightMode.current(context) ?: return
-                if (night == nightSent) return
-                nightSent = night
-                logger.log("TX SENSOR_EVENT night=$night")
-                val batch = AaProtobuf.Writer().message(10, AaProtobuf.Writer().bool(1, night).build()).build() // night_mode
-                runCatching { channel.sendChannelSpecific(AaServiceDiscovery.CHANNEL_SENSOR, AaFraming.MSG_SENSOR_EVENT, batch) }
-                    .onFailure { logger.log("SENSOR_EVENT send failed: $it") }
+            val latestCoords = java.util.concurrent.atomic.AtomicReference<Pair<Double, Double>?>(null)
+            val nightModeProvider = NightModeProvider.forContext(
+                context = context,
+                latestCoordsProvider = { latestCoords.get() },
+            )
+            lateinit var sensorChannel: SensorChannel
+            val drivingTracker = DrivingStateTracker(
+                clock = { android.os.SystemClock.elapsedRealtime() },
+                initialMode = dev.caraalink.settings.AppSettings.drivingMode(context),
+                onStateChanged = { newState ->
+                    DrivingStatusHolder.updateState(newState)
+                    runCatching {
+                        sensorExecutor.execute {
+                            if (activeChannel === channel && isConnectionActive) {
+                                sensorChannel.onDrivingStateChanged(newState)
+                            }
+                        }
+                    }
+                },
+            )
+            DrivingStatusHolder.updateState(drivingTracker.currentState)
+            val locationSource = AndroidLocationMotionSource(
+                context = context,
+                tracker = drivingTracker,
+                log = { logger.log(it) },
+                onLocationSample = { loc ->
+                    if (!loc.hasAccuracy() || loc.accuracy <= DrivingStateTracker.MAX_ACCURACY_METERS) {
+                        latestCoords.set(loc.latitude to loc.longitude)
+                    }
+                },
+            )
+            sensorChannel = SensorChannel(
+                transport = object : SensorTransport {
+                    override fun sendSensorResponse(payload: ByteArray) {
+                        channel.sendChannelSpecific(AaServiceDiscovery.CHANNEL_SENSOR, AaFraming.MSG_SENSOR_RESPONSE, payload)
+                    }
+
+                    override fun sendSensorEvent(payload: ByteArray) {
+                        runCatching {
+                            channel.sendChannelSpecific(AaServiceDiscovery.CHANNEL_SENSOR, AaFraming.MSG_SENSOR_EVENT, payload)
+                        }.onFailure { logger.log("SENSOR_EVENT send failed: $it") }
+                    }
+                },
+                nightModeProvider = nightModeProvider,
+                initialDrivingState = drivingTracker.currentState,
+                initialMode = dev.caraalink.settings.AppSettings.drivingMode(context),
+                onMotionSubscriptionChanged = { subscribed ->
+                    if (subscribed && isConnectionActive && dev.caraalink.settings.AppSettings.drivingMode(context) == DrivingMode.AUTO_GPS) {
+                        locationSource.start()
+                    } else {
+                        locationSource.stop()
+                    }
+                },
+                log = { logger.log(it) },
+            )
+            activeSensorChannel = sensorChannel
+            activeLocationSource = locationSource
+            val listener: (DrivingMode) -> Unit = { newMode ->
+                runCatching {
+                    sensorExecutor.execute {
+                        if (activeChannel === channel && isConnectionActive) {
+                            sensorChannel.setMode(newMode)
+                            drivingTracker.setMode(newMode)
+                            if (sensorChannel.hasMotionSubscriptions() && newMode == DrivingMode.AUTO_GPS) {
+                                locationSource.start()
+                            } else {
+                                locationSource.stop()
+                            }
+                        }
+                    }
+                }
             }
+            modeListener = listener
+            DrivingStatusHolder.addModeListener(listener)
             while ((running.get() || draining) && (everEstablished || index < config.maxMessages)) {
                 index++
                 if (System.currentTimeMillis() - lastPingSentAt > 5_000) {
                     lastPingSentAt = System.currentTimeMillis()
                     sendPing(channel)
-                    if (nightSensorStarted) sendNightIfChanged()
+                    val mode = dev.caraalink.settings.AppSettings.drivingMode(context)
+                    sensorChannel.setMode(mode)
+                    drivingTracker.setMode(mode)
+                    if (sensorChannel.hasMotionSubscriptions() && mode == DrivingMode.AUTO_GPS) {
+                        locationSource.start()
+                    } else {
+                        locationSource.stop()
+                    }
+                    sensorChannel.refreshNightMode()
                 }
                 val message = channel.receiveMessage()
                 lastMessageAt = System.currentTimeMillis()
@@ -726,18 +809,7 @@ class AaSessionProbe(
                         logger.log("RX INPUT_BINDING_REQUEST -> OK")
                         channel.sendChannelSpecific(message.channelId, AaFraming.MSG_INPUT_BINDING_RESPONSE, AaProtobuf.Writer().int(1, 0).build())
                     } else if (chId == AaFraming.MSG_SENSOR_REQUEST && message.channelId == AaServiceDiscovery.CHANNEL_SENSOR) {
-                        // SensorRequest{type=1, min_update_period=2}. Reply
-                        // SensorStartResponseMessage{status=0} on
-                        // SENSOR_MESSAGE_RESPONSE (32770).
-                        val fields = AaProtobuf.parse(chBody)
-                        val sensorType = fields.firstOrNull { it.number == 1 }?.varint
-                        logger.log("RX SENSOR_MESSAGE_REQUEST on SENSOR type=$sensorType")
-                        val response = AaProtobuf.Writer().int(1, 0).build() // status = STATUS_SUCCESS
-                        channel.sendChannelSpecific(message.channelId, AaFraming.MSG_SENSOR_RESPONSE, response)
-                        if (sensorType == SENSOR_NIGHT_MODE) {
-                            nightSensorStarted = true
-                            sendNightIfChanged()
-                        }
+                        sensorChannel.onSensorStartRequest(chBody)
                     }
                     continue
                 }
@@ -807,8 +879,14 @@ class AaSessionProbe(
             Log.w(TAG, "session failed", e)
             false
         } finally {
+            modeListener?.let { DrivingStatusHolder.removeModeListener(it) }
+            DrivingStatusHolder.updateState(DrivingState.PARKED)
             isConnectionActive = false
             activeChannel = null
+            activeSensorChannel?.stop()
+            activeSensorChannel = null
+            activeLocationSource?.stop()
+            activeLocationSource = null
             cachedCodecConfig = null
             cachedKeyframe = null
             micCapture?.stop()
