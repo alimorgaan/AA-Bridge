@@ -32,7 +32,7 @@
     <string name="home_send_logs">إرسال السجلات</string>
     <string name="home_needs_tap_title">شغّل Android Auto</string>
     <string name="home_needs_tap_body">خادمه متوقف. ضغطة واحدة تكفي.</string>
-    <string name="home_not_responding_body">خادمه عالق. أوقفه وشغّله من جديد.</string>
+    <string name="home_not_responding_body">اضغط الزرار اللي تحت، وبعدين Stop وبعدين Start.</string>
     <string name="home_connected_title">متصل</string>
     <string name="home_connected_body">Android Auto يعمل الآن على شاشة سيارتك.</string>
     <string name="row_server">خادم Android Auto</string>
@@ -92,7 +92,7 @@
     <string name="ring_connecting">جارٍ الاتصال</string>
     <string name="ring_connected">متصل</string>
     <string name="ring_needs_tap">يحتاج ضغطة</string>
-    <string name="ring_not_responding">عالق</string>
+    <string name="ring_not_responding">معلّق</string>
     <string name="ring_not_found">لم نجدها</string>
     <string name="ring_wifi_off">الواي فاي متوقف</string>
     <string name="tile_server">الخادم</string>
