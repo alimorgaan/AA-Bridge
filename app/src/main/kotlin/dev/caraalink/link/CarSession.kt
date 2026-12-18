@@ -116,6 +116,7 @@ class CarSession(
         pollThread?.interrupt()
         pollThread = null
         AndroidAutoServer.cancelNeedsTap(context)
+        ConnectionStateHolder.update { it.copy(aaNotResponding = false) }
         dev.caraalink.aa.AaReconnectBus.onVideoSettingsChanged = null
         // Closing an Android Auto connection mid-handshake wedges its server ("Already connected" later).
         if (!keepAndroidAuto) dev.caraalink.aa.AaSessionProbe.active?.stop()
@@ -195,6 +196,7 @@ class CarSession(
             probe.onEstablished = { AndroidAutoServer.cancelNeedsTap(context) }
             probe.onGaveUp = { main.post { onAaNotResponding() } }
             probe.onAnswered = {
+                ConnectionStateHolder.update { it.copy(aaNotResponding = false) }
                 main.post { if (!released && dev.caraalink.aa.AaSessionProbe.active === probe) showAaSurface() }
             }
             probe.start()
@@ -214,6 +216,7 @@ class CarSession(
         logger.log("AA handshake retries used up -- server not responding")
         // Showing it again rebuilds the screen, a flicker on every retry.
         if (!showingNotResponding()) display.showStatus(CarScreen.NOT_RESPONDING)
+        ConnectionStateHolder.update { it.copy(aaNotResponding = true) }
         AndroidAutoServer.notifyNeedsTap(context, notResponding = true)
         startServerPoll(NOT_RESPONDING_RETRY_MS)
     }

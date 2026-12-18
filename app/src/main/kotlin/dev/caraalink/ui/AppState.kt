@@ -6,11 +6,17 @@ import dev.caraalink.connection.WirelessPhase
 import dev.caraalink.wireless.RememberedCar
 import dev.caraalink.connection.ConnectionPhase
 
-enum class HomeState { READY, NEEDS_TAP, CONNECTED, SEARCHING, CONNECTING, NOT_FOUND, WIFI_OFF }
+enum class HomeState { READY, NEEDS_TAP, NOT_RESPONDING, CONNECTED, SEARCHING, CONNECTING, NOT_FOUND, WIFI_OFF }
 
 /** The server comes first: without it nothing works, car or not. */
-fun homeState(serverRunning: Boolean, carConnected: Boolean, wireless: WirelessPhase = WirelessPhase.IDLE): HomeState = when {
+fun homeState(
+    serverRunning: Boolean,
+    carConnected: Boolean,
+    wireless: WirelessPhase = WirelessPhase.IDLE,
+    aaNotResponding: Boolean = false,
+): HomeState = when {
     !serverRunning -> HomeState.NEEDS_TAP
+    carConnected && aaNotResponding -> HomeState.NOT_RESPONDING
     carConnected -> HomeState.CONNECTED
     wireless == WirelessPhase.SEARCHING || wireless == WirelessPhase.RECONNECTING -> HomeState.SEARCHING
     wireless == WirelessPhase.CONNECTING -> HomeState.CONNECTING
