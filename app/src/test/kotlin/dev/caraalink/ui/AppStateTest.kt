@@ -16,6 +16,8 @@ class AppStateTest {
         assertEquals(HomeState.NEEDS_TAP, homeState(serverRunning = false, carConnected = true))
         assertEquals(HomeState.READY, homeState(serverRunning = true, carConnected = false))
         assertEquals(HomeState.CONNECTED, homeState(serverRunning = true, carConnected = true))
+        assertEquals(HomeState.NOT_RESPONDING, homeState(true, true, aaNotResponding = true))
+        assertEquals(HomeState.NEEDS_TAP, homeState(false, true, aaNotResponding = true))
     }
 
     @Test

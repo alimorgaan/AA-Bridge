@@ -131,10 +131,11 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
     val serverRunning = rememberServerRunning()
     val connection = rememberConnection()
     val carConnected = connection.phase.isCarConnected()
-    val state = homeState(serverRunning, carConnected, connection.wireless)
+    val state = homeState(serverRunning, carConnected, connection.wireless, connection.aaNotResponding)
     val searchName = carToRetry(connection, AppSettings.wirelessCar(context))?.name
     val carName = connection.carName ?: searchName ?: stringResource(R.string.state_connected)
-    val alert = state == HomeState.NEEDS_TAP || state == HomeState.NOT_FOUND || state == HomeState.WIFI_OFF
+    val alert = state == HomeState.NEEDS_TAP || state == HomeState.NOT_RESPONDING ||
+        state == HomeState.NOT_FOUND || state == HomeState.WIFI_OFF
 
     Column(
         Modifier
@@ -163,6 +164,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
                 HomeState.CONNECTING -> StatusRing(RingMode.SPIN, car, stringResource(R.string.ring_connecting))
                 HomeState.CONNECTED -> StatusRing(RingMode.FULL, car, stringResource(R.string.ring_connected))
                 HomeState.NEEDS_TAP -> StatusRing(RingMode.ALERT, painterResource(R.drawable.ic_touch_app), stringResource(R.string.ring_needs_tap))
+                HomeState.NOT_RESPONDING -> StatusRing(RingMode.ALERT, warning, stringResource(R.string.ring_not_responding))
                 HomeState.NOT_FOUND -> StatusRing(RingMode.ALERT, warning, stringResource(R.string.ring_not_found))
                 HomeState.WIFI_OFF -> StatusRing(RingMode.ALERT, warning, stringResource(R.string.ring_wifi_off))
             }
@@ -170,6 +172,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
             val title = when (state) {
                 HomeState.READY -> stringResource(R.string.home_ready_title)
                 HomeState.NEEDS_TAP -> stringResource(R.string.home_needs_tap_title)
+                HomeState.NOT_RESPONDING -> stringResource(R.string.car_not_responding_title)
                 HomeState.CONNECTED -> carName
                 HomeState.SEARCHING, HomeState.CONNECTING -> searchName ?: stringResource(R.string.nearby_your_car)
                 HomeState.NOT_FOUND -> if (connection.wireless == WirelessPhase.FAILED) {
@@ -182,6 +185,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
             val body = when (state) {
                 HomeState.READY -> R.string.home_ready_body
                 HomeState.NEEDS_TAP -> R.string.home_needs_tap_body
+                HomeState.NOT_RESPONDING -> R.string.home_not_responding_body
                 HomeState.CONNECTED -> R.string.home_connected_body
                 HomeState.SEARCHING -> R.string.home_searching_body
                 HomeState.CONNECTING -> R.string.home_connecting_body
@@ -195,6 +199,10 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
                 Spacer(Modifier.height(20.dp))
                 MenuHint(stringResource(R.string.menu_start_server))
             }
+            if (state == HomeState.NOT_RESPONDING) {
+                Spacer(Modifier.height(20.dp))
+                MenuHint(stringResource(R.string.menu_stop_server), stringResource(R.string.menu_start_server))
+            }
             if (state == HomeState.NOT_FOUND) {
                 connection.suggestion?.let { found -> Spacer(Modifier.height(18.dp)); SuggestionTile(found.name) { startWireless(context, found.address, found.name) } }
             }
@@ -202,7 +210,11 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally)) {
-                Telltale(painterResource(R.drawable.ic_server), stringResource(R.string.tile_server), if (serverRunning) Lamp.ON else Lamp.ALERT)
+                Telltale(
+                    painterResource(R.drawable.ic_server),
+                    stringResource(R.string.tile_server),
+                    if (serverRunning && state != HomeState.NOT_RESPONDING) Lamp.ON else Lamp.ALERT,
+                )
                 val cable = carConnected && connection.link == CarLink.CABLE
                 Telltale(
                     painterResource(if (cable) R.drawable.ic_usb else R.drawable.ic_wifi),
@@ -236,7 +248,8 @@ private fun HomeActions(state: HomeState, connection: ConnectionSnapshot, onOpen
         HomeState.READY -> GlowButton(stringResource(R.string.home_connect_wireless), onOpenNearby)
         HomeState.SEARCHING, HomeState.CONNECTING -> DashLink(stringResource(R.string.home_use_another_car), onOpenNearby)
         HomeState.CONNECTED -> if (connection.link == CarLink.WIRELESS) DashLink(stringResource(R.string.home_disconnect)) { stopLink(context) }
-        HomeState.NEEDS_TAP -> AmberButton(stringResource(R.string.open_aa), { AndroidAutoServer.openSettings(context) })
+        HomeState.NEEDS_TAP, HomeState.NOT_RESPONDING ->
+            AmberButton(stringResource(R.string.open_aa), { AndroidAutoServer.openSettings(context) })
         HomeState.NOT_FOUND -> {
             GlowButton(stringResource(R.string.home_try_again), { retryWireless(context, connection) })
             Spacer(Modifier.height(4.dp))

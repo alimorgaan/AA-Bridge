@@ -116,6 +116,7 @@ class CarSession(
         pollThread?.interrupt()
         pollThread = null
         AndroidAutoServer.cancelNeedsTap(context)
+        ConnectionStateHolder.update { it.copy(aaNotResponding = false) }
         dev.caraalink.aa.AaReconnectBus.onVideoSettingsChanged = null
         // Closing an Android Auto connection mid-handshake wedges its server ("Already connected" later).
         if (!keepAndroidAuto) dev.caraalink.aa.AaSessionProbe.active?.stop()
@@ -168,7 +169,8 @@ class CarSession(
             }
             openingAa = true
         }
-        display.showStatus(CarScreen.STARTING)
+        // A retry keeps the restart steps up; Starting hid them while the server stayed stuck.
+        if (!showingNotResponding()) display.showStatus(CarScreen.STARTING)
         logger.log("openAndroidAuto: checking 127.0.0.1:5277 before starting")
         Thread({
             if (!AndroidAutoServer.isRunning()) {
@@ -193,11 +195,17 @@ class CarSession(
             val probe = dev.caraalink.aa.AaSessionProbe(context)
             probe.onEstablished = { AndroidAutoServer.cancelNeedsTap(context) }
             probe.onGaveUp = { main.post { onAaNotResponding() } }
+            probe.onAnswered = {
+                ConnectionStateHolder.update { it.copy(aaNotResponding = false) }
+                main.post { if (!released && dev.caraalink.aa.AaSessionProbe.active === probe) showAaSurface() }
+            }
             probe.start()
             openingAa = false
-            main.post { if (!released) showAaSurface() }
         }, "AA-server-check").start()
     }
+
+    private fun showingNotResponding() =
+        display.mode == CarDisplay.Mode.STATUS && display.screen == CarScreen.NOT_RESPONDING
 
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     @Volatile private var pollThread: Thread? = null
@@ -206,7 +214,9 @@ class CarSession(
     private fun onAaNotResponding() {
         if (!mayAutoOpenAa(released, display.screen)) return
         logger.log("AA handshake retries used up -- server not responding")
-        display.showStatus(CarScreen.NOT_RESPONDING)
+        // Showing it again rebuilds the screen, a flicker on every retry.
+        if (!showingNotResponding()) display.showStatus(CarScreen.NOT_RESPONDING)
+        ConnectionStateHolder.update { it.copy(aaNotResponding = true) }
         AndroidAutoServer.notifyNeedsTap(context, notResponding = true)
         startServerPoll(NOT_RESPONDING_RETRY_MS)
     }

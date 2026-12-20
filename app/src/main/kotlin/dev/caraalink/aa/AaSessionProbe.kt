@@ -45,6 +45,8 @@ class AaSessionProbe(
         val host: String = "127.0.0.1",
         val port: Int = 5277,
         val connectTimeoutMs: Int = 5_000,
+        /** A working server answered within 2.7 s in every logged handshake; silence means it's stuck. */
+        val versionTimeoutMs: Int = 5_000,
         val readTimeoutMs: Int = 15_000,
         // Discovery + audio focus + one CHANNEL_OPEN_REQUEST per registered
         // service already uses ~10 messages before any media setup happens;
@@ -85,6 +87,11 @@ class AaSessionProbe(
     /** Called when the initial retries ran out without a session (not after stop()). */
     @Volatile
     var onGaveUp: (() -> Unit)? = null
+    /** Called once, when the server first answers the version request. */
+    @Volatile
+    var onAnswered: (() -> Unit)? = null
+    private var answered = false
+    private var serverSilent = false
     private var socket: Socket? = null
     private var worker: Thread? = null
 
@@ -385,6 +392,11 @@ class AaSessionProbe(
                 )
                 attemptOnce()
                 if (!running.get()) return
+                if (serverSilent && !everEstablished) {
+                    // It stays silent until the driver restarts it, so say so now instead of retrying.
+                    logger.log("no VERSION_RESPONSE in ${config.versionTimeoutMs}ms -- server stuck until restarted")
+                    break
+                }
                 if (everEstablished) attempt = 0
                 // stop() interrupts this worker thread -- if that lands
                 // while it's sleeping here between retries, Thread.sleep()
@@ -418,7 +430,7 @@ class AaSessionProbe(
                 // Nagle held our small acks and touch writes about 30 ms each.
                 tcpNoDelay = true
                 connect(InetSocketAddress(config.host, config.port), config.connectTimeoutMs)
-                soTimeout = config.readTimeoutMs
+                soTimeout = config.versionTimeoutMs
             }
             socket = s
             val input = DataInputStream(s.getInputStream())
@@ -433,7 +445,12 @@ class AaSessionProbe(
             logger.logBytes("TX", request, request.size)
             output.write(request); output.flush()
 
-            val response = readFrame(input)
+            val response = try {
+                readFrame(input)
+            } catch (e: java.net.SocketTimeoutException) {
+                serverSilent = true
+                throw e
+            }
             logFrame(1, response)
             val versionId = AaFraming.controlMessageId(response.payload)
             if (versionId != AaFraming.MSG_VERSION_RESPONSE) {
@@ -444,6 +461,11 @@ class AaSessionProbe(
             val minor = AaFraming.u16(response.payload, 4)
             val status = if (response.payload.size >= 8) AaFraming.u16(response.payload, 6) else -1
             logger.log("VERSION_RESPONSE $major.$minor status=$status")
+            s.soTimeout = config.readTimeoutMs
+            if (!answered) {
+                answered = true
+                runCatching { onAnswered?.invoke() }
+            }
 
             // --- rung 2: TLS inside encapsulated-SSL control messages ---
             val engine = identity.sslContextLeafOnly.createSSLEngine(config.host, config.port).apply {

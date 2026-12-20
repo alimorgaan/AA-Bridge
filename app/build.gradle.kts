@@ -72,6 +72,11 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    // Lets a test run AaSessionProbe's worker thread, which calls Log and Process.
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
