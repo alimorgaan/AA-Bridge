@@ -20,6 +20,7 @@ import dev.caraalink.diagnostics.DiagnosticLogger
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Wi-Fi Direct to the car: scan, push-button connect, and the car's address once the group forms.
@@ -30,6 +31,8 @@ class WirelessLink(
     private val context: Context,
     private val logger: DiagnosticLogger,
     private val listener: Listener,
+    /** The nearby list only scans peers; the service's link is the one that finds and greets the car. */
+    private val findCar: Boolean = true,
 ) {
     interface Listener {
         fun onPeers(peers: List<NearbyDevice>)
@@ -47,6 +50,9 @@ class WirelessLink(
     private var scanning = false
     private var closed = false
     private var groupFormed = false
+    private var groupGeneration = 0
+    private val reported = AtomicBoolean(false)
+    private var sweepTask: Runnable? = null
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, intent: Intent) {
@@ -88,11 +94,17 @@ class WirelessLink(
     fun scan() {
         if (scanning || closed) return
         scanning = true
+        // A group may already exist (for example joined from Wi-Fi Direct settings) before this link starts.
+        manager.requestConnectionInfo(channel, ::onConnectionInfo)
         rescan.run()
     }
 
     fun connect(address: String) {
         stopScanning()
+        if (groupFormed) {
+            logger.log("connect: already in a group")
+            return
+        }
         val device = seen[address]
         val config = WifiP2pConfig().apply {
             deviceAddress = address
@@ -112,6 +124,7 @@ class WirelessLink(
         closed = true
         stopScanning()
         stopNsd()
+        cancelSweep()
         runCatching { context.unregisterReceiver(receiver) }
         runCatching { channel.close() }
     }
@@ -132,25 +145,40 @@ class WirelessLink(
     }
 
     private fun onConnectionInfo(info: WifiP2pInfo) {
-        if (closed) return
+        if (closed || !findCar) return
         if (info.groupFormed) {
             if (groupFormed) return
             groupFormed = true
+            groupGeneration++
+            reported.set(false)
+            val generation = groupGeneration
             logger.log("group formed: phoneIsOwner=${info.isGroupOwner} owner=${info.groupOwnerAddress?.hostAddress}")
             val owner = info.groupOwnerAddress?.hostAddress
-            if (!info.isGroupOwner && owner != null) listener.onCarReachable(owner, p2pAddress()) else findCarByMdns()
+            if (!info.isGroupOwner && owner != null) reportReachable(owner, p2pAddress(), generation) else findCarByMdns(generation)
         } else if (groupFormed) {
             groupFormed = false
+            groupGeneration++
             stopNsd()
+            cancelSweep()
             logger.log("group lost")
             listener.onGroupLost()
         }
     }
 
-    /** When the phone owns the group, the car's address only comes from its _EasyConn._tcp record. */
-    private fun findCarByMdns() {
+    /** Tells the service once per group where the car is, whichever discovery path won the race. */
+    private fun reportReachable(host: String, local: Inet4Address?, generation: Int) {
+        if (closed || !groupFormed || generation != groupGeneration) return
+        if (!reported.compareAndSet(false, true)) return
+        cancelSweep()
+        main.post {
+            if (!closed && groupFormed && generation == groupGeneration) listener.onCarReachable(host, local)
+        }
+    }
+
+    /** When the phone owns the group, the car's address comes from mDNS or, failing that, a subnet sweep. */
+    private fun findCarByMdns(generation: Int) {
         stopNsd()
-        var reported = false
+        cancelSweep()
         val l = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(type: String) = logger.log("mDNS: looking for $type")
             override fun onDiscoveryStopped(type: String) {}
@@ -164,17 +192,63 @@ class WirelessLink(
                     override fun onServiceResolved(s: NsdServiceInfo) {
                         @Suppress("DEPRECATION")
                         val host = s.host?.hostAddress ?: return
+                        if (closed || !groupFormed || generation != groupGeneration) return
                         logger.log("mDNS: '${s.serviceName}' at $host:${s.port}")
-                        if (!reported && !closed) {
-                            reported = true
-                            main.post { listener.onCarReachable(host, p2pAddress()) }
-                        }
+                        reportReachable(host, p2pAddress(), generation)
                     }
                 })
             }
         }
         nsd.discoverServices("_EasyConn._tcp.", NsdManager.PROTOCOL_DNS_SD, l)
         nsdListener = l
+        val sweep = Runnable {
+            sweepTask = null
+            if (closed || !groupFormed || generation != groupGeneration || reported.get()) return@Runnable
+            sweepSubnet(generation)
+        }
+        sweepTask = sweep
+        main.postDelayed(sweep, MDNS_FALLBACK_MS)
+    }
+
+    /** CarbitLink's fallback: probe port 10930 across the Wi-Fi Direct subnet to find the car. */
+    private fun sweepSubnet(generation: Int) {
+        val local = p2pAddress()
+        if (local == null) {
+            logger.log("sweep: no p2p address")
+            return
+        }
+        val prefix = p2pPrefixLength(local)
+        val hosts = SubnetSweep.hosts(local, prefix)
+        if (hosts.isEmpty()) {
+            logger.log("sweep: unsupported prefix /$prefix on ${local.hostAddress}")
+            return
+        }
+        logger.log("sweep: no mDNS after ${MDNS_FALLBACK_MS / 1000}s, probing :${CarHello.PORT} on ${hosts.size} hosts")
+        Thread({
+            val found = SubnetSweep.find(hosts, local, CarHello.PORT) {
+                closed || !groupFormed || generation != groupGeneration || reported.get()
+            }
+            if (found == null) {
+                if (!closed && groupFormed && generation == groupGeneration && !reported.get()) {
+                    logger.log("sweep: no host listening on :${CarHello.PORT}")
+                }
+                return@Thread
+            }
+            val host = found.hostAddress ?: return@Thread
+            logger.log("sweep: $host listens on :${CarHello.PORT}")
+            reportReachable(host, local, generation)
+        }, "p2p-sweep").start()
+    }
+
+    private fun p2pPrefixLength(local: Inet4Address): Int =
+        runCatching {
+            NetworkInterface.getByInetAddress(local)?.interfaceAddresses
+                ?.firstOrNull { it.address == local }?.networkPrefixLength?.toInt()
+        }.getOrNull()?.takeIf { it in 1..32 } ?: 24
+
+    private fun cancelSweep() {
+        sweepTask?.let { main.removeCallbacks(it) }
+        sweepTask = null
     }
 
     private fun stopNsd() {
@@ -189,6 +263,7 @@ class WirelessLink(
 
     companion object {
         private const val RESCAN_MS = 8_000L
+        private const val MDNS_FALLBACK_MS = 6_000L
 
         /** The phone's own address on the Wi-Fi Direct interface, so the hello leaves through it. */
         fun p2pAddress(): Inet4Address? = runCatching {
