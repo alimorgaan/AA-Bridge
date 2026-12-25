@@ -96,7 +96,7 @@ fun NearbyCarsScreen(onBack: () -> Unit, onConnecting: () -> Unit) {
                 override fun onCarReachable(host: String, local: InetAddress?) {}
                 override fun onGroupLost() {}
                 override fun onWifiOff() { wifiOn = false }
-            })
+            }, findCar = false)
             link.scan()
             onDispose { link.close() }
         }
